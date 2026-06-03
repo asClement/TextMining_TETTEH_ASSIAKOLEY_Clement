@@ -1,0 +1,7 @@
+pymupdf
+fontTools
+matplotlib
+numpy
+seaborn
+pandas
+scikit-learn
