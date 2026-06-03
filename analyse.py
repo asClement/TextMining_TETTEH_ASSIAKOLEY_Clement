@@ -91,7 +91,7 @@ class TextPreprocessor:
 
         print(f"Colonnes du dataset : {list(self.df)}")
         print("\nCatégories disponibles :")
-        print(self.df['label'].value_counts())
+        print(self.df[self.label_col].value_counts())
     
 
     def clean_text(self, text: str) -> str:
@@ -197,7 +197,7 @@ class TextPreprocessor:
         print(f"\nNombre de classes : {data[self.label_col].nunique()}")
         print("\nDistributions :")
         print(data[self.label_col].value_counts())
-        print(f"\nLongueur moyenne des textes : {(data[self.text_col].apply(lambda t : len(t))).mean():.0f} mots")
+        print(f"\nLongueur moyenne des textes : {(data[self.text_col].apply(lambda t : len(str(t).split()))).mean():.0f} mots")
         print("\nExemples de textes par classe : ")
         for label in data[self.label_col].unique():
             subset = list(data[data[self.label_col]==label][self.text_col].head(2))
@@ -222,7 +222,8 @@ class TopicModeler:
         self.preprocessor = preprocessor
         self.best_model   = None
         self.best_k       = None
-        self.bow          = None
+        self.bow = CountVectorizer(max_features=3000, max_df=0.95, min_df=5)
+        self.X, self.y = self.preprocessor.preprocess()
 
     def fit_lda(self, n_topics: int, max_iter: int = 20) -> LatentDirichletAllocation:
         """
@@ -239,9 +240,7 @@ class TopicModeler:
             Modèle LDA entraîné
         """
         
-        self.bow = CountVectorizer(max_features=10000, max_df=0.95, min_df=5)
-        X, y = self.preprocessor.preprocess()
-        self.X_train, self.X_test, self.y_train, self.y_test = train_test_split(X, y, random_state=42, stratify=y, test_size=0.2)
+        self.X_train, self.X_test, self.y_train, self.y_test = train_test_split(self.X, self.y, random_state=42, stratify=self.y, test_size=0.2)
         self.X_train_bow = self.bow.fit_transform(self.X_train)
         self.X_test_bow = self.bow.transform(self.X_test)
 
@@ -256,7 +255,7 @@ class TopicModeler:
         )
 
         lda.fit(self.X_train_bow)
-        print(f"Entrainement termine avec n_topics = {n_topics}")
+        print(f"\n=====Entrainement terminé avec n_topics = {n_topics}=====\n")
         return lda
 
     
@@ -277,7 +276,7 @@ class TopicModeler:
         perplexs = []
         for k in k_values:
             perplexs.append(self.fit_lda(k, max_iter=5).perplexity(self.X_test_bow))
-            print(f"Evaluation terminee pour k = {k}")
+            print(f"\n=====Evaluation terminée pour k = {k}=====\n")
 
         plt.figure(figsize=(7, 4))
         plt.plot(k_values, perplexs, marker='o', color='steelblue', linewidth=2)
@@ -287,6 +286,7 @@ class TopicModeler:
         plt.xticks(k_values)
         plt.grid(True, alpha=0.3)
         plt.savefig("figures/partie_c/lda_perplexite.png")
+        plt.close()
 
         self.best_k = k_values[perplexs.index(min(perplexs))]
         return self.best_k
@@ -306,11 +306,11 @@ class TopicModeler:
         """
         self.best_model = self.fit_lda(self.best_k, max_iter=10)
 
-        print('\n=== Mots cles par topic ===\n')
+        print('\n=== Mots cles par thème ===\n')
         for i in range(self.best_k):
             topic = self.best_model.components_[i]
             indexs = np.argsort(topic)[::-1][:n_words]
-            mots = self.bow.get_feature_names_out(indexs)
+            mots = [self.bow.get_feature_names_out()[index] for index in indexs]
             mots_str = ', '.join([m for m in mots])
             print(f'Thème {i+1:2d} : {mots_str}')
 
@@ -322,7 +322,7 @@ class TopicModeler:
             DataFrame avec colonnes : text, label (si dispo), dominant_topic, topic_score
         """
 
-        text, label = self.preprocessor.df[TEXT_COLUMN], self.preprocessor.df[LABEL_COLUMN]
+        text, label = self.X_test, self.y_test
         topic_matrix = self.best_model.transform(self.X_test_bow)
         dominant_topics = np.argmax(topic_matrix, axis = 1)
         topic_score = np.max(topic_matrix, axis=1) 
@@ -334,6 +334,8 @@ class TopicModeler:
             "topic_score": topic_score
         })
 
+        print('\n=====Thèmes assignés avec succès !=====\n')
+        print(output.sample(10))
         return output
 
 
@@ -346,13 +348,17 @@ class TopicModeler:
         """
 
         src = self.assign_topics()
+        counts = src['dominant_topic'].value_counts().sort_index()
         plt.figure(figsize=(7, 4))
-        plt.plot(src['dominant_topic'].unique().sort(), src['dominant_topic'].value_counts().sort_values(ascending=True), marker='o', color='steelblue', linewidth=2)
+        plt.bar(counts.index, counts.values, color='steelblue', edgecolor='black', alpha=0.8)
         plt.title('Distribution des documents par theme dominant')
         plt.xlabel('Themes')
         plt.ylabel('Count')
+        plt.xticks(counts.index)
         plt.grid(True, alpha=0.3)
         plt.savefig("figures/partie_c/lda_distribution_themes.png")
+        plt.close()
+        print("\n=====Distribution ajoutée aux images=====\n")
 
 
 
@@ -362,7 +368,6 @@ class TopicModeler:
         self.best_k = self.select_best_k([5, 10, 14, 20])
         print(f"  Meilleur k : {self.best_k}")
         self.display_topics()
-        self.assign_topics()
         self.plot_topic_distribution()
 
 
@@ -411,15 +416,12 @@ class TextClassifier:
         Returns:
             Pipeline entraîné
         """
-        self.nb_pipeline = Pipeline([
-            (vectorizer, TfidfVectorizer()),
-            (nb, MultinomialNB())
+        nb_pipeline = Pipeline([
+            ("vectorizer", TfidfVectorizer(max_features=3000)),
+            ("nb", MultinomialNB(alpha=1.0))
         ])
-
-        self.nb_pipeline.fit(X_train, y_train)
-
-        return self.nb_pipeline
-
+        nb_pipeline.fit(X_train, y_train)
+        return nb_pipeline
 
 
     def train_logistic_regression(self, X_train, y_train):
@@ -431,7 +433,13 @@ class TextClassifier:
         Returns:
             Pipeline entraîné
         """
-        raise NotImplementedError("À implémenter")
+        logreg_pipeline = Pipeline([
+            ("vectorizer", TfidfVectorizer(max_features=3000)),
+            ("logreg", LogisticRegression(C=0.01, random_state=42, max_iter=1000))
+        ])
+        logreg_pipeline.fit(X_train, y_train)
+        return logreg_pipeline
+
 
     def train_svm(self, X_train, y_train):
         """
@@ -440,7 +448,13 @@ class TextClassifier:
         Returns:
             Pipeline entraîné
         """
-        raise NotImplementedError("À implémenter")
+        svc_pipeline = Pipeline([
+            ("vectorizer", TfidfVectorizer(max_features=3000)),
+            ("svc", LinearSVC(C=0.01, max_iter=2000, random_state=42))
+        ])
+        svc_pipeline.fit(X_train, y_train)
+        return svc_pipeline
+
 
     def evaluate(self, model, X_test, y_test, model_name: str):
         """
