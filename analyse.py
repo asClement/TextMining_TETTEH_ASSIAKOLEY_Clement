@@ -578,6 +578,17 @@ class TextClusterer:
             preprocessor : Instance de TextPreprocessor déjà exécutée
         """
         self.preprocessor = preprocessor
+        self.X = None
+        self.y = None
+        self.X_tfidf = None
+        self.vectorizer = None
+        self._prepare_data()
+
+    def _prepare_data(self):
+        """Prépare les données vectorisées avec TF-IDF."""
+        self.X, self.y = self.preprocessor.preprocess()
+        self.X_tfidf, self.vectorizer = self.preprocessor.vectorize_tfidf(self.X, max_features=3000)
+        print("\n=====Données préparées pour le clustering=====\n")
 
     def find_optimal_k(self, k_range: range = range(2, 11)) -> int:
         """
@@ -592,7 +603,41 @@ class TextClusterer:
         Returns:
             Valeur de k recommandée
         """
-        raise NotImplementedError("À implémenter")
+        inertias = []
+        silhouette_scores = []
+        
+        for k in k_range:
+            kmeans = KMeans(n_clusters=k, random_state=42, n_init=10)
+            labels = kmeans.fit_predict(self.X_tfidf)
+            inertias.append(kmeans.inertia_)
+            silhouette_scores.append(silhouette_score(self.X_tfidf, labels))
+        
+        # Graphique du coude
+        plt.figure(figsize=(7, 4))
+        plt.plot(k_range, inertias, marker='o', color='steelblue', linewidth=2)
+        plt.title('Méthode du coude - Inertie vs Nombre de clusters')
+        plt.xlabel('Nombre de clusters (K)')
+        plt.ylabel('Inertie')
+        plt.xticks(k_range)
+        plt.grid(True, alpha=0.3)
+        plt.savefig("figures/partie_c/kmeans_coude.png")
+        plt.close()
+        
+        # Graphique de silhouette
+        plt.figure(figsize=(7, 4))
+        plt.plot(k_range, silhouette_scores, marker='s', color='coral', linewidth=2)
+        plt.title('Score de silhouette vs Nombre de clusters')
+        plt.xlabel('Nombre de clusters (K)')
+        plt.ylabel('Score de silhouette')
+        plt.xticks(k_range)
+        plt.grid(True, alpha=0.3)
+        plt.savefig("figures/partie_c/kmeans_silhouette.png")
+        plt.close()
+        
+        # Recommander k optimal basé sur silhouette score
+        optimal_k = k_range[np.argmax(silhouette_scores)]
+        print(f"\n=====k optimal sélectionné : {optimal_k} (basé sur silhouette)=====\n")
+        return optimal_k
 
     def kmeans_clustering(self, n_clusters: int) -> np.ndarray:
         """
@@ -604,7 +649,10 @@ class TextClusterer:
         Returns:
             Tableau des étiquettes de clusters pour chaque document
         """
-        raise NotImplementedError("À implémenter")
+        kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
+        labels = kmeans.fit_predict(self.X_tfidf)
+        print(f"\n=====K-Means complété avec {n_clusters} clusters=====\n")
+        return labels
 
     def hierarchical_clustering(self, n_clusters: int):
         """
@@ -619,7 +667,34 @@ class TextClusterer:
         Returns:
             Tableau des étiquettes de clusters
         """
-        raise NotImplementedError("À implémenter")
+        from scipy.cluster.hierarchy import dendrogram, linkage
+        
+        # Utiliser un sous-échantillon pour le dendrogramme si corpus trop large
+        sample_size = min(1000, len(self.X))
+        if len(self.X) > sample_size:
+            indices = np.random.choice(len(self.X), sample_size, replace=False)
+            X_sample = self.X_tfidf[indices]
+        else:
+            X_sample = self.X_tfidf
+        
+        # Calculer la matrice de liaison (linkage)
+        linkage_matrix = linkage(X_sample.toarray() if hasattr(X_sample, 'toarray') else X_sample, 
+                                 method='ward')
+        
+        # Tracer le dendrogramme
+        plt.figure(figsize=(12, 6))
+        dendrogram(linkage_matrix, truncate_mode='lastp', p=30)
+        plt.title('Dendrogramme du Clustering Hiérarchique')
+        plt.xlabel('Clusters')
+        plt.ylabel('Distance')
+        plt.savefig("figures/partie_c/dendrogramme.png")
+        plt.close()
+        
+        # Appliquer le clustering hiérarchique sur l'ensemble complet
+        hc = AgglomerativeClustering(n_clusters=n_clusters, linkage='ward')
+        labels = hc.fit_predict(self.X_tfidf)
+        print(f"\n=====Clustering hiérarchique complété avec {n_clusters} clusters=====\n")
+        return labels
 
     def reduce_dimensions(self, method: str = "pca") -> np.ndarray:
         """
@@ -631,7 +706,18 @@ class TextClusterer:
         Returns:
             Tableau numpy de forme (n_docs, 2)
         """
-        raise NotImplementedError("À implémenter")
+        if method == "pca":
+            reducer = PCA(n_components=2, random_state=42)
+            X_reduced = reducer.fit_transform(self.X_tfidf)
+            print(f"\n=====PCA : {reducer.explained_variance_ratio_.sum():.2%} variance expliquée=====\n")
+        elif method == "tsne":
+            reducer = TSNE(n_components=2, random_state=42, perplexity=min(30, len(self.X)//100))
+            X_reduced = reducer.fit_transform(self.X_tfidf.toarray() if hasattr(self.X_tfidf, 'toarray') else self.X_tfidf)
+            print(f"\n=====t-SNE : réduction terminée=====\n")
+        else:
+            raise ValueError("method doit être 'pca' ou 'tsne'")
+        
+        return X_reduced
 
     def plot_clusters_2d(self, labels: np.ndarray, method: str = "pca", title: str = ""):
         """
@@ -645,7 +731,31 @@ class TextClusterer:
             method : Méthode de réduction utilisée ("pca" ou "tsne")
             title  : Titre du graphique
         """
-        raise NotImplementedError("À implémenter")
+        X_reduced = self.reduce_dimensions(method=method)
+        
+        fig, axs = plt.subplots(1, 2, figsize=(16, 6))
+        
+        # Graphique 1 : Clusters trouvés
+        scatter1 = axs[0].scatter(X_reduced[:, 0], X_reduced[:, 1], 
+                                   c=labels, cmap='viridis', alpha=0.6, s=30)
+        axs[0].set_title(f'{title} - Clusters détectés')
+        axs[0].set_xlabel(f'{method.upper()} Composante 1')
+        axs[0].set_ylabel(f'{method.upper()} Composante 2')
+        plt.colorbar(scatter1, ax=axs[0], label='Cluster')
+        
+        # Graphique 2 : Vraies étiquettes (si disponibles)
+        scatter2 = axs[1].scatter(X_reduced[:, 0], X_reduced[:, 1], 
+                                   c=self.y, cmap='plasma', alpha=0.6, s=30)
+        axs[1].set_title(f'{title} - Vraies étiquettes')
+        axs[1].set_xlabel(f'{method.upper()} Composante 1')
+        axs[1].set_ylabel(f'{method.upper()} Composante 2')
+        plt.colorbar(scatter2, ax=axs[1], label='Label réel')
+        
+        fig.suptitle(f'{title} ({method.upper()})', fontsize=14, weight='bold')
+        plt.tight_layout()
+        plt.savefig(f"figures/partie_c/clusters_2d_{method}.png")
+        plt.close()
+        print(f"\n=====Graphique sauvegardé : clusters_2d_{method}.png=====\n")
 
     def cluster_top_words(self, labels: np.ndarray, n_words: int = 10):
         """
@@ -656,7 +766,25 @@ class TextClusterer:
             labels  : Étiquettes de clusters
             n_words : Nombre de mots à afficher par cluster
         """
-        raise NotImplementedError("À implémenter")
+        print('\n=== Mots les plus fréquents par cluster ===\n')
+        
+        # Obtenir les noms des features (mots)
+        feature_names = self.vectorizer.get_feature_names_out()
+        
+        for cluster_id in np.unique(labels):
+            # Sélectionner les documents du cluster
+            cluster_mask = labels == cluster_id
+            cluster_tfidf = self.X_tfidf[cluster_mask]
+            
+            # Calculer la somme TF-IDF par mot dans le cluster
+            word_scores = np.asarray(cluster_tfidf.mean(axis=0)).flatten()
+            
+            # Obtenir les n_words meilleurs mots
+            top_indices = np.argsort(word_scores)[::-1][:n_words]
+            top_words = [feature_names[i] for i in top_indices]
+            
+            words_str = ', '.join(top_words)
+            print(f'Cluster {cluster_id:2d} : {words_str}')
 
     def run(self):
         """Lance le pipeline Clustering complet."""
