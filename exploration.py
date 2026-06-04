@@ -60,7 +60,34 @@ class SaraExplorer:
         Returns:
             Dictionnaire avec les métriques calculées.
         """
-        raise NotImplementedError("À implémenter")
+        stats = {}
+
+        # Nombre de termes français uniques
+        nb_french_terms = len(self.df_wide)
+        stats["nb_french_terms"] = nb_french_terms
+        print(f"Nombre de termes français uniques : {nb_french_terms}")
+
+        # Nombre total de paires de traduction
+        total_pairs = 0
+        dialect_pairs = {}
+
+        for lang in self.lang_cols:
+            # Compter les traductions non-NaN pour chaque dialecte
+            pairs = self.df_wide[lang].notna().sum()
+            dialect_pairs[lang] = pairs
+            total_pairs += pairs
+
+        stats["total_pairs"] = total_pairs
+        print(f"Nombre total de paires de traduction : {total_pairs}")
+
+        print("\nNombre de paires par dialecte :")
+        for lang, pairs in sorted(dialect_pairs.items(), key=lambda x: x[1], reverse=True):
+            coverage_pct = (pairs / nb_french_terms) * 100
+            print(f"  {self.LANG_NAMES[lang]:12} ({lang:3}): {pairs:4} paires ({coverage_pct:5.1f}%)")
+            stats[f"{lang}_pairs"] = pairs
+            stats[f"{lang}_coverage"] = coverage_pct
+
+        return stats
 
     # ------------------------------------------------------------------
     # B2. Analyse du vocabulaire
@@ -79,7 +106,40 @@ class SaraExplorer:
         Returns:
             DataFrame avec les colonnes : french_term, nb_dialectes
         """
-        raise NotImplementedError("À implémenter")
+        # Calculer le nombre de dialectes pour chaque terme
+        coverage = []
+        for idx, row in self.df_wide.iterrows():
+            nb_dialects = row[self.lang_cols].notna().sum()
+            coverage.append({
+                "french_term": row["french_term"],
+                "nb_dialectes": nb_dialects
+            })
+
+        df_coverage = pd.DataFrame(coverage)
+        df_coverage = df_coverage.sort_values("nb_dialectes", ascending=False)
+
+        # Termes dans TOUS les dialectes
+        max_dialects = len(self.lang_cols)
+        all_dialects = df_coverage[df_coverage["nb_dialectes"] == max_dialects]
+        print(f"Termes présents dans TOUS les dialectes ({max_dialects}) : {len(all_dialects)}")
+        if len(all_dialects) > 0:
+            print("  " + ", ".join(all_dialects["french_term"].head(10).tolist()))
+            if len(all_dialects) > 10:
+                print(f"  ... et {len(all_dialects) - 10} autres")
+
+        # Top 20 termes les plus couverts
+        print("\nTop 20 termes présents dans le plus grand nombre de dialectes :")
+        top_20 = df_coverage.head(20)
+        for idx, row in top_20.iterrows():
+            print(f"  {row['french_term']:30} : {row['nb_dialectes']:2} dialectes")
+
+        # Top 20 termes les moins couverts
+        print("\nTop 20 termes présents dans le plus petit nombre de dialectes :")
+        bottom_20 = df_coverage.tail(20)
+        for idx, row in bottom_20.iterrows():
+            print(f"  {row['french_term']:30} : {row['nb_dialectes']:2} dialectes")
+
+        return df_coverage
 
     def word_length_stats(self) -> pd.DataFrame:
         """
@@ -92,7 +152,42 @@ class SaraExplorer:
         Returns:
             DataFrame avec une ligne par dialecte et les statistiques.
         """
-        raise NotImplementedError("À implémenter")
+        stats_list = []
+
+        # Statistiques pour le français
+        french_lengths = self.df_wide["french_term"].str.len()
+        stats_list.append({
+            "dialecte": "French",
+            "code": "FR",
+            "moyenne": french_lengths.mean(),
+            "mediane": french_lengths.median(),
+            "min": french_lengths.min(),
+            "max": french_lengths.max(),
+            "ecart_type": french_lengths.std()
+        })
+
+        # Statistiques pour chaque dialecte
+        for lang in self.lang_cols:
+            # Extraire les longueurs des mots non-NaN
+            lengths = self.df_wide[lang].dropna().str.len()
+            if len(lengths) > 0:
+                stats_list.append({
+                    "dialecte": self.LANG_NAMES[lang],
+                    "code": lang,
+                    "moyenne": lengths.mean(),
+                    "mediane": lengths.median(),
+                    "min": lengths.min(),
+                    "max": lengths.max(),
+                    "ecart_type": lengths.std()
+                })
+
+        df_stats = pd.DataFrame(stats_list)
+        df_stats = df_stats.sort_values("moyenne", ascending=False)
+
+        print("Statistiques de longueur des mots (en caractères) :")
+        print(df_stats.to_string(index=False))
+
+        return df_stats
 
     # ------------------------------------------------------------------
     # B3. Visualisations
@@ -105,7 +200,25 @@ class SaraExplorer:
 
         Sauvegarde : figures/paires_par_dialecte.png
         """
-        raise NotImplementedError("À implémenter")
+        # Compter les paires par dialecte
+        pairs = []
+        for lang in self.lang_cols:
+            count = self.df_wide[lang].notna().sum()
+            pairs.append((self.LANG_NAMES[lang], count))
+
+        pairs.sort(key=lambda x: x[1], reverse=True)
+        dialects, counts = zip(*pairs)
+
+        # Créer le graphique
+        plt.figure(figsize=(10, 6))
+        plt.barh(dialects, counts, color="steelblue")
+        plt.xlabel("Nombre de paires de traduction")
+        plt.ylabel("Dialecte")
+        plt.title("Nombre de paires de traduction par dialecte")
+        plt.tight_layout()
+        plt.savefig(self.figures_dir / "paires_par_dialecte.png", dpi=300, bbox_inches="tight")
+        plt.close()
+        print("✓ Sauvegardé : paires_par_dialecte.png")
 
     def plot_coverage_heatmap(self, sample_size: int = 100):
         """
@@ -117,7 +230,26 @@ class SaraExplorer:
 
         Sauvegarde : figures/heatmap_couverture.png
         """
-        raise NotImplementedError("À implémenter")
+        # Sélectionner un échantillon
+        df_sample = self.df_wide.sample(n=min(sample_size, len(self.df_wide)), random_state=42)
+
+        # Créer une matrice binaire (1 si traduction existe, 0 sinon)
+        heatmap_data = df_sample[self.lang_cols].notna().astype(int)
+
+        # Renommer les colonnes avec les noms complets
+        heatmap_data.columns = [self.LANG_NAMES[col] for col in heatmap_data.columns]
+
+        # Créer la heatmap
+        plt.figure(figsize=(12, 10))
+        sns.heatmap(heatmap_data, cmap="RdYlGn", cbar_kws={"label": "Traduction présente"},
+                    xticklabels=True, yticklabels=False)
+        plt.title(f"Couverture des traductions (échantillon de {len(df_sample)} termes)")
+        plt.xlabel("Dialecte")
+        plt.ylabel("Termes français")
+        plt.tight_layout()
+        plt.savefig(self.figures_dir / "heatmap_couverture.png", dpi=300, bbox_inches="tight")
+        plt.close()
+        print("✓ Sauvegardé : heatmap_couverture.png")
 
     def plot_word_length_boxplot(self, dialects: list[str] = None):
         """
@@ -130,7 +262,34 @@ class SaraExplorer:
 
         Sauvegarde : figures/longueur_mots_boxplot.png
         """
-        raise NotImplementedError("À implémenter")
+        if dialects is None:
+            dialects = self.lang_cols[:5]
+
+        # Préparer les données pour le boxplot
+        data_for_plot = []
+        labels = []
+
+        # Ajouter le français
+        french_lengths = self.df_wide["french_term"].str.len().values
+        data_for_plot.append(french_lengths)
+        labels.append("French")
+
+        # Ajouter chaque dialecte
+        for lang in dialects:
+            lengths = self.df_wide[lang].dropna().str.len().values
+            data_for_plot.append(lengths)
+            labels.append(self.LANG_NAMES[lang])
+
+        # Créer le boxplot
+        plt.figure(figsize=(12, 6))
+        plt.boxplot(data_for_plot, labels=labels)
+        plt.ylabel("Longueur (nombre de caractères)")
+        plt.title("Distribution de la longueur des mots par dialecte")
+        plt.xticks(rotation=45, ha="right")
+        plt.tight_layout()
+        plt.savefig(self.figures_dir / "longueur_mots_boxplot.png", dpi=300, bbox_inches="tight")
+        plt.close()
+        print("✓ Sauvegardé : longueur_mots_boxplot.png")
 
     def plot_wordcloud(self, dialect_code: str):
         """
@@ -141,7 +300,30 @@ class SaraExplorer:
 
         Sauvegarde : figures/wordcloud_{dialect_code}.png
         """
-        raise NotImplementedError("À implémenter")
+        from wordcloud import WordCloud
+
+        # Récupérer les mots du dialecte
+        words = self.df_wide[dialect_code].dropna()
+        if len(words) == 0:
+            print(f"⚠ Aucun mot pour le dialecte {dialect_code}")
+            return
+
+        # Créer le texte pour le nuage
+        text = " ".join(words.values)
+
+        # Générer le nuage de mots
+        wordcloud = WordCloud(width=1200, height=600, background_color="white",
+                              collocations=False).generate(text)
+
+        # Afficher et sauvegarder
+        plt.figure(figsize=(12, 6))
+        plt.imshow(wordcloud, interpolation="bilinear")
+        plt.axis("off")
+        plt.title(f"Nuage de mots - {self.LANG_NAMES[dialect_code]}")
+        plt.tight_layout()
+        plt.savefig(self.figures_dir / f"wordcloud_{dialect_code}.png", dpi=300, bbox_inches="tight")
+        plt.close()
+        print(f"✓ Sauvegardé : wordcloud_{dialect_code}.png")
 
     # ------------------------------------------------------------------
     # Méthode principale

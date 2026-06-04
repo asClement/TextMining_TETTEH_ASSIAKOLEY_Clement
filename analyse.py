@@ -489,7 +489,7 @@ class TextClassifier:
         print(classification_report(y_test, y_pred))
         cm = confusion_matrix(y_test, y_pred)
         disp = ConfusionMatrixDisplay(cm, display_labels= pd.Series(y_test).unique())
-        fig, ax= plt.subplots(1, 1,figsize=(15, 6))
+        fig, ax= plt.subplots(1, 1,figsize=(12, 6))
         disp.plot(cmap=plt.cm.Blues, ax= ax)
         fig.suptitle(f"Matrice de confusion de {model_name}")
         plt.tight_layout()
