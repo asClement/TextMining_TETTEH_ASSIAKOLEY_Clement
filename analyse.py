@@ -586,7 +586,7 @@ class TextClusterer:
 
     def _prepare_data(self):
         """Prépare les données vectorisées avec TF-IDF."""
-        self.X, self.y = self.preprocessor.preprocess()
+        self.X, self.y = self.preprocessor.preprocess()[0][:5000], self.preprocessor.preprocess()[1][:5000]
         self.X_tfidf, self.vectorizer = self.preprocessor.vectorize_tfidf(self.X, max_features=3000)
         print("\n=====Données préparées pour le clustering=====\n")
 
@@ -611,6 +611,7 @@ class TextClusterer:
             labels = kmeans.fit_predict(self.X_tfidf)
             inertias.append(kmeans.inertia_)
             silhouette_scores.append(silhouette_score(self.X_tfidf, labels))
+            print(f"\n=====Entrainement terminé pour k = {k}=====\n")
         
         # Graphique du coude
         plt.figure(figsize=(7, 4))
@@ -692,7 +693,7 @@ class TextClusterer:
         
         # Appliquer le clustering hiérarchique sur l'ensemble complet
         hc = AgglomerativeClustering(n_clusters=n_clusters, linkage='ward')
-        labels = hc.fit_predict(self.X_tfidf)
+        labels = hc.fit_predict(self.X_tfidf.toarray())
         print(f"\n=====Clustering hiérarchique complété avec {n_clusters} clusters=====\n")
         return labels
 
