@@ -1,0 +1,34 @@
+# Environnement Python
+venv/
+env/
+*.pyc
+__pycache__/
+*.egg-info/
+dist/
+build/
+
+# Fichiers sensibles - Ne pas publier sur GitHub
+SaraLanguagesLexicon.pdf
+
+# Datasets HuggingFace (cache local)
+.cache/
+huggingface/
+
+# IDE et editeurs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs et fichiers temporaires
+*.log
+tmp/
+temp/
+
+# Données générées (optionnel - à modifier selon les besoins)
+# data/*.csv  # Décommenter si vous ne voulez pas commiter les données générées
