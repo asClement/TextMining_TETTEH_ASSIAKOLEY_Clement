@@ -295,17 +295,3 @@ Les langues Sara contiennent des marques diacritiques spéciales. La normalisati
 - La validation croisée (5 plis) est utilisée pour une estimation robuste des performances
 - Les modèles utilisent random_state=42 pour la reproductibilité
 
-## Auteur
-
-Tetteh Assiakoley Clement
-
-## Licence
-
-Ce projet est fourni tel quel à des fins éducatives et de recherche.
-
----
-
-**Dernière mise à jour** : Juin 2026
-**Statut** : Complet et documenté
-
-
