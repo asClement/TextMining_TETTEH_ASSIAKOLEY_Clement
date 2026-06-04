@@ -822,12 +822,12 @@ if __name__ == "__main__":
 
     '''# 2. Topic Modeling
     tm = TopicModeler(prep)
-    tm.run()'''
+    tm.run()
 
     # 3. Classification
     clf = TextClassifier(prep)
-    clf.run()
+    clf.run()'''
 
-    '''# 4. Clustering
+    # 4. Clustering
     clt = TextClusterer(prep)
-    clt.run()'''
+    clt.run()

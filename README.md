@@ -155,6 +155,35 @@ import nltk
 nltk.download('stopwords')
 ```
 
+## Fichiers à télécharger séparément
+
+### Obtenir le PDF lexique
+
+1. **SaraLanguagesLexicon.pdf** : Document source pour l'extraction (Partie A)
+   - Contactez l'équipe de recherche ou consultez les ressources institutionnelles
+   - Placez le fichier dans la racine du projet : `SaraLanguagesLexicon.pdf`
+   - Le fichier est également ignoré par Git pour la confidentialité
+
+### Obtenir les datasets pour la Partie C
+
+Le script `analyse.py` utilise le dataset **DBpedia 14** depuis HuggingFace :
+
+- **Dataset** : `fancyzhx/dbpedia_14`
+- **Accès** : Chargé automatiquement par la librairie `datasets` de HuggingFace
+- **Taille** : ~570 000 documents d'entraînement + 70 000 de test
+- **Langues** : Anglais
+- **Téléchargement** : Automatique au premier lancement (environ 1-2 GB)
+
+Les données téléchargées sont stockées localement dans le cache HuggingFace et ne sont pas commises sur GitHub.
+
+**Alternative** : Si vous souhaitez utiliser un dataset local :
+```python
+# Modifier le chemin dans analyse.py
+DATASET_PATH = "chemin/vers/votre/fichier.csv"
+TEXT_COLUMN = "colonne_texte"
+LABEL_COLUMN = "colonne_label"
+```
+
 ## Utilisation
 
 ### Partie A : Extraire le lexique du PDF
