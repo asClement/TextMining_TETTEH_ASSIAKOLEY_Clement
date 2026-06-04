@@ -30,6 +30,7 @@ from sklearn.model_selection import cross_val_score, train_test_split
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import Pipeline
 from sklearn.svm import LinearSVC
+from sklearn.metrics import accuracy_score, f1_score, confusion_matrix
 
 import regex as re
 import nltk
@@ -401,7 +402,8 @@ class TextClassifier:
         """
 
         X, y= self.preprocessor.preprocess()
-        self.X_train, self.X_test, self.y_train, self.y_test = train_test_split(X, y, test_size= test_size, shuffle=True, stratify=True, random_state= random_state)
+        self.X_train, self.X_test, self.y_train, self.y_test = train_test_split(X, y, test_size= test_size, shuffle=True, stratify=y, random_state= random_state)
+        print("\n=====Split éffectué=====\n")
         return (self.X_train, self.X_test, self.y_train, self.y_test)
 
 
@@ -421,6 +423,7 @@ class TextClassifier:
             ("nb", MultinomialNB(alpha=1.0))
         ])
         nb_pipeline.fit(X_train, y_train)
+        print("\n=====Naive Bayes entrainé=====\n")
         return nb_pipeline
 
 
@@ -438,6 +441,7 @@ class TextClassifier:
             ("logreg", LogisticRegression(C=0.01, random_state=42, max_iter=1000))
         ])
         logreg_pipeline.fit(X_train, y_train)
+        print("\n=====Logistic Regression entrainé=====\n")
         return logreg_pipeline
 
 
@@ -453,6 +457,7 @@ class TextClassifier:
             ("svc", LinearSVC(C=0.01, max_iter=2000, random_state=42))
         ])
         svc_pipeline.fit(X_train, y_train)
+        print("\n=====SVM entrainé=====\n")
         return svc_pipeline
 
 
@@ -474,7 +479,27 @@ class TextClassifier:
             y_test     : Étiquettes réelles
             model_name : Nom du modèle (pour le titre et le nom de fichier)
         """
-        raise NotImplementedError("À implémenter")
+
+        y_pred = model.predict(X_test)
+        print("\n====Évaluation====\n")
+        print(f"Accuracy score : {accuracy_score(y_test, y_pred)}")
+        print(f"F1-score macro : {f1_score(y_test, y_pred, average='macro')}")
+        print(f"F1-score pondéré : {f1_score(y_test, y_pred, average='weighted')}")
+        print("\n-----Rapport de classification complet-----\n")
+        print(classification_report(y_test, y_pred))
+        cm = confusion_matrix(y_test, y_pred)
+        disp = ConfusionMatrixDisplay(cm, display_labels= pd.Series(y_test).unique())
+        fig, ax= plt.subplots(1, 1,figsize=(15, 6))
+        disp.plot(cmap=plt.cm.Blues, ax= ax)
+        fig.suptitle(f"Matrice de confusion de {model_name}")
+        plt.tight_layout()
+        plt.show()
+        fig.savefig(f"figures/partie_c/confusion_{model_name}.png")
+        plt.close()
+
+        return None
+
+
 
     def compare_models(self):
         """
@@ -483,7 +508,42 @@ class TextClassifier:
 
         Sauvegarde : figures/partie_c/comparaison_classifieurs.png
         """
-        raise NotImplementedError("À implémenter")
+
+        print("\n=====Analyse des performances en cours=====\n")
+        data = {}
+        models = [self.train_logistic_regression(self.X_train, self.y_train),
+                  self.train_naive_bayes(self.X_train, self.y_train),
+                  self.train_svm(self.X_train, self.y_train)]
+        data["Accuracy"] = [accuracy_score(self.y_test, model.predict(self.X_test)) for model in models]
+        data["f1_score_macro"] = [f1_score(self.y_test, model.predict(self.X_test), average='macro') for model in models]
+        data["f1_score_weighted"] = [f1_score(self.y_test, model.predict(self.X_test), average='weighted') for model in models]
+        labels= ["Logreg", "Naive Bayes", "SVM"]
+        metrics= pd.DataFrame(data, index=labels)
+        fig, axs= plt.subplots(figsize=(15, 6))
+        sns.set_theme(style="white")
+        ax = sns.heatmap(
+            metrics,
+            annot=True,  # Affiche les scores dans les cellules
+            fmt=".4f",  # Format à 4 décimales
+            cmap="coolwarm",  # Dégradé bleu (faible) à rouge (fort)
+            vmin=0.0,
+            vmax=1.0,  # Fixe l'échelle entre 0 et 1
+            linewidths=0.5,  # Ligne de séparation des cellules
+            cbar_kws={"label": "Score"},
+            ax= axs
+        )
+        fig.suptitle(
+        "Comparaison des Performances des Modèles", fontsize=14, weight="bold")
+        ax.set_ylabel("Modèles", fontsize=12)
+        ax.set_xlabel("Métriques", fontsize=12)
+        plt.tight_layout()
+        fig.savefig("figures/partie_c/comparaison_classifieurs.png")
+        print("\n=====Analyse terminée=====\n")
+        print("\nRésultats en image sauvegardés=====\n")
+        plt.close()
+
+        return None
+
 
     def run(self):
         """Lance le pipeline Classification complet."""
@@ -632,14 +692,14 @@ if __name__ == "__main__":
     prep.preprocess()
     prep.describe()
 
-    # 2. Topic Modeling
+    '''# 2. Topic Modeling
     tm = TopicModeler(prep)
-    tm.run()
+    tm.run()'''
 
-    '''# 3. Classification
+    # 3. Classification
     clf = TextClassifier(prep)
     clf.run()
 
-    # 4. Clustering
+    '''# 4. Clustering
     clt = TextClusterer(prep)
     clt.run()'''
