@@ -63,7 +63,7 @@ Implémente des techniques d'apprentissage automatique pour la classification de
 ## Structure des répertoires
 
 ```
-text-mining-project/
+TextMining_TETTEH_ASSIAKOLEY_Clement/
 ├── README.md                          # Documentation du projet
 ├── requirements.txt                   # Dépendances Python
 ├── extraction.py                      # Partie A : Module d'extraction PDF
@@ -134,14 +134,14 @@ accompagner,Bd,Bediondo,dān
 
 1. Cloner le référentiel :
 ```bash
-git clone <repository-url>
-cd text-mining-project
+git clone https://github.com/asClement/TextMining_TETTEH_ASSIAKOLEY_Clement.git
+cd TextMining_TETTEH_ASSIAKOLEY_Clement
 ```
 
 2. Créer et activer un environnement virtuel Python :
 ```bash
 python -m venv venv
-source venv/Scripts/activate  # Sur Windows : venv\Scripts\activate
+source venv/bin/activate  # Sur Windows : venv\Scripts\activate
 ```
 
 3. Installer les dépendances :
